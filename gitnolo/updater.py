@@ -7,3 +7,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import sys
+import threading
+import time
+from typing import Optional, Tuple
+
+from . import __version__, edition
+from .config import CONFIG_DIR
+
+URL = "https://pypi.org/pypi/gitnolo/json"
