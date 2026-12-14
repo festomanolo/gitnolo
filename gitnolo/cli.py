@@ -980,6 +980,10 @@ def home(config: AppConfig) -> int:
     lines = _home_lines(config, rows, repo, State())
     if edition.is_community():
         lines += ui.kv_lines([("edition", f"community · max {edition.COMMUNITY_MAX_COMMITS} commits per change", "muted")])
+    from . import updater
+    note = updater.notice(config.update_check)
+    if note:
+        lines += ui.kv_lines([("update", note, "warn")])
     ui.header(__version__, "Autonomous git for coding agents", lines)
     if rows:
         ui.console.print(agents_table(tr))

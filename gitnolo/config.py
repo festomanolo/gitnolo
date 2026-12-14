@@ -128,6 +128,7 @@ class AppConfig:
     interactive: bool = True
     autopilot: bool = True               # launching gitnolo starts the autonomous watcher (commit, PR, merge, failover) in the background
     notify: bool = True
+    update_check: bool = True            # community build: tell me when a newer version is on PyPI
     notify_sound: str = "Glass"          # macOS system sound for notifications; empty = silent
     notify_alert_sound: str = "Sosumi"   # for things that need you: approvals, questions, limits, danger
     animations_enabled: bool = True
