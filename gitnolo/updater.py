@@ -26,3 +26,13 @@ def _parse(v: str) -> Tuple[int, ...]:
 
 
 def newer(latest: str, current: str) -> bool:
+    try:
+        return _parse(latest) > _parse(current)
+    except ValueError:
+        return False
+
+
+def _load() -> dict:
+    try:
+        with open(CACHE) as f:
+            return json.load(f)
