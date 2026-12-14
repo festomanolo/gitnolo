@@ -65,3 +65,13 @@ def upgrade_command() -> str:
 
 
 def notice(enabled: bool = True) -> Optional[str]:
+    """Text to show when a newer version is known; kicks off a background refresh when the cache is stale."""
+    if not enabled or not edition.is_community() or os.environ.get("GITNOLO_NO_UPDATE_CHECK"):
+        return None
+    data = _load()
+    if time.time() - float(data.get("checked", 0)) > INTERVAL:
+        threading.Thread(target=_refresh, daemon=True).start()
+    latest = data.get("latest", "")
+    if latest and newer(latest, __version__):
+        return f"{latest} available (you have {__version__}) · {upgrade_command()}"
+    return None
