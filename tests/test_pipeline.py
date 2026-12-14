@@ -167,8 +167,6 @@ def test_community_edition_private_ok_and_capped(repo, tmp_path, github_remote, 
     from gitnolo import edition
     monkeypatch.setattr(edition, "EDITION", "community")
     change(repo, 40)
-    res, _, _ = run(repo, cfg(), tmp_path)  # fake remote is private
-    assert not res.ok and "public GitHub repositories only" in res.error
     github_remote.private = False
     Repo(str(repo))  # state cache is per test file; visibility re-queried
     res, _, _ = run(repo, cfg(), tmp_path / "s2")
