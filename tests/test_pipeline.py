@@ -163,7 +163,7 @@ def test_partial_work_goes_to_draft_pr_then_merges_on_completion(repo, tmp_path,
     assert Repo(str(repo)).run("status", "--porcelain").strip() == ""
 
 
-def test_community_edition_public_only_and_capped(repo, tmp_path, github_remote, monkeypatch):
+def test_community_edition_private_ok_and_capped(repo, tmp_path, github_remote, monkeypatch):
     from gitnolo import edition
     monkeypatch.setattr(edition, "EDITION", "community")
     change(repo, 40)
