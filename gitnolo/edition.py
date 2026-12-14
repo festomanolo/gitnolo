@@ -13,7 +13,6 @@ def is_community() -> bool:
 
 
 def public_repo_error(repo) -> str:
-    """Community build: '' when `repo` is a public GitHub/GitLab repo, else why writing is refused."""
     if not is_community():
         return ""
     from .config import AppConfig
