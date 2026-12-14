@@ -55,3 +55,13 @@ def _refresh() -> None:
             data = _load()
             data["checked"] = time.time()
             with open(CACHE, "w") as f:
+                json.dump(data, f)
+        except OSError:
+            pass
+
+
+def upgrade_command() -> str:
+    return "pipx upgrade gitnolo" if "pipx" in sys.prefix.replace("\\", "/").lower() else "pip install -U gitnolo"
+
+
+def notice(enabled: bool = True) -> Optional[str]:
