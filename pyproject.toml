@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gitnolo"
-version = "0.6.2"
+version = "0.6.3"
 description = "Autonomous git for coding agents on public and private repositories (15 commits per change)"
 readme = "README.md"
 requires-python = ">=3.9"
