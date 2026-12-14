@@ -13,8 +13,7 @@ def is_community() -> bool:
 
 
 def public_repo_error(repo) -> str:
-    if not is_community():
-        return ""
+    """Kept for callers: the community build now works on public and private repos (capped commits), so never refuses."""
     from .config import AppConfig
     from .gitlab import for_remote
 
