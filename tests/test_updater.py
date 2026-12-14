@@ -1,0 +1,7 @@
+from gitnolo import edition, updater
+
+
+def test_newer():
+    assert updater.newer("0.6.3", "0.6.2") and updater.newer("0.10.0", "0.9.9")
+    assert not updater.newer("0.6.2", "0.6.2") and not updater.newer("0.6.1", "0.6.2")
+    assert not updater.newer("junk", "0.6.2")
