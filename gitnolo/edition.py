@@ -16,8 +16,6 @@ def public_repo_error(repo) -> str:
     """Kept for callers: the community build now works on public and private repos (capped commits), so never refuses."""
     return ""
 
-    gh = for_remote(repo.remote_url(), AppConfig.load())
-    if not gh:
         return f"{repo.name} has no GitHub/GitLab remote; gitnolo community works on public repositories only"
     private, source = gh.visibility()
     return f"{repo.name} is private ({source}); gitnolo community works on public repositories only" if private else ""
