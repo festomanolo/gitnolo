@@ -46,3 +46,12 @@ def _refresh() -> None:
         req = urllib.request.Request(URL, headers={"User-Agent": "gitnolo-update-check"})
         with urllib.request.urlopen(req, timeout=3) as r:
             latest = json.load(r)["info"]["version"]
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        with open(CACHE, "w") as f:
+            json.dump({"checked": time.time(), "latest": latest}, f)
+    except Exception:
+        try:  # back off a day after a failure so offline use never retries on every launch
+            os.makedirs(CONFIG_DIR, exist_ok=True)
+            data = _load()
+            data["checked"] = time.time()
+            with open(CACHE, "w") as f:
