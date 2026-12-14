@@ -363,6 +363,26 @@ def cmd_resume(args: argparse.Namespace, config: AppConfig) -> int:
                              on_limit=_limit_handler(config, cmd))
 
 
+def cmd_shims(args: argparse.Namespace, config: AppConfig) -> int:
+    from . import shims
+
+    if args.action == "on":
+        names = shims.install()
+        config.agent_shims = True
+        config.save()
+        ui.ok(f"shims on for {', '.join(names) or 'no agents found'}; open a new terminal tab to pick them up")
+    elif args.action == "off":
+        shims.uninstall()
+        config.agent_shims = False
+        config.save()
+        ui.ok("shims removed; open a new terminal tab to use the bare agents")
+    for name, real, present in shims.status():
+        ui.detail(f"{name:<9} {'supervised' if present else 'bare':<11} {real or 'not installed'}", "ok" if present else "muted")
+    if any(p for _, _, p in shims.status()) and not shims.active_in_shell():
+        ui.detail("this shell predates the shims; new tabs get them", "faint")
+    return 0
+
+
 def cmd_supervise(args: argparse.Namespace, config: AppConfig) -> int:
     from .auto_accept import supervise_command
     from .pipeline import Pipeline, RunOptions
@@ -370,11 +390,16 @@ def cmd_supervise(args: argparse.Namespace, config: AppConfig) -> int:
     if not args.agent_cmd:
         ui.error("usage: gitnolo supervise <agent command...>")
         return 2
-    ui.step(f"Supervising {' '.join(args.agent_cmd)}")
     rapid = config.rapid_response and not args.no_rapid
+    if args.shim:
+        # launched by an agent shim: stay out of the way, the background autopilot commits
+        return supervise_command(args.agent_cmd, auto_accept=True, notify=ui.notify if config.notify else None, rapid=rapid,
+                                 away_seconds=config.rapid_away_seconds, choice_delay=config.rapid_choice_delay,
+                                 on_limit=_limit_handler(config, args.agent_cmd))
+    ui.step(f"Supervising {' '.join(args.agent_cmd)}")
     ui.detail("auto-approving prompts; destructive commands are left to you"
-              + (f"; questions get option 1 after {int(config.rapid_choice_delay)}s once you are away "
-                 f"{int(config.rapid_away_seconds)}s" if rapid else ""), "faint")
+              + (f"; questions get option 1 after {int(config.rapid_choice_delay)}s "
+                 "(any keystroke cancels)" if rapid else ""), "faint")
     try:
         from . import checkpoints
 
@@ -881,6 +906,13 @@ def _autopilot_line(bg: Any) -> Text:
 def _start_autopilot(config: AppConfig) -> Any:
     if not config.autopilot or not tui_interactive():
         return None
+    if config.agent_shims:
+        try:
+            from . import shims
+
+            shims.install()  # idempotent: agents launched in new terminals get auto-answered prompts
+        except OSError:
+            pass
     from .watcher import Watcher
 
     try:
@@ -1048,7 +1080,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("supervise", help="run an agent in a PTY, auto-approving safe prompts")
     s.add_argument("-y", "--yes", action="store_true")
     s.add_argument("--no-rapid", action="store_true", help="never answer questions for you")
+    s.add_argument("--shim", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("agent_cmd", nargs=argparse.REMAINDER)
+
+    sh = sub.add_parser("shims", help="make agent CLIs (claude, devin, agy, codex, ...) in any terminal run under supervise")
+    sh.add_argument("action", nargs="?", default="status", choices=["on", "off", "status"])
 
     fo = sub.add_parser("failover", help="rotate Chrome profiles when kiro/agy hit a usage limit")
     fo.add_argument("agent", nargs="?", help="kiro | agy")
@@ -1196,6 +1232,8 @@ def main(argv: Optional[List[str]] = None, config: Optional[AppConfig] = None) -
             return cmd_pr(args, config)
         if cmd == "supervise":
             return cmd_supervise(args, config)
+        if cmd == "shims":
+            return cmd_shims(args, config)
         if cmd == "failover":
             return cmd_failover(args, config)
         if cmd == "resume":

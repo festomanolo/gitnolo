@@ -17,7 +17,7 @@ fail() { printf '  \033[31mx\033[0m %s\n' "$1" >&2; exit 1; }
 
 case "$(uname -s)" in
   Darwin|Linux) ;;
-  *) fail "gitnolo supports macOS and Linux (use WSL on Windows)" ;;
+  *) fail "this installer supports macOS and Linux; on Windows run: pipx install gitnolo" ;;
 esac
 command -v git >/dev/null 2>&1 || fail "git is required"
 
@@ -28,6 +28,14 @@ for c in python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
   fi
 done
 [ -n "$PY" ] || fail "Python 3.9 or newer is required"
+
+if command -v pipx >/dev/null 2>&1; then
+  say "Installing gitnolo with pipx"
+  pipx install --force "git+$REPO@$REF" || fail "pipx install failed"
+  pipx ensurepath >/dev/null 2>&1 || true
+  say "Next:  gitnolo   (open a new terminal if the command is not found)"
+  exit 0
+fi
 
 say "Installing gitnolo into $PREFIX"
 "$PY" -m venv "$PREFIX" || fail "could not create a virtual environment (install python3-venv)"

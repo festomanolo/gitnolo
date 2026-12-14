@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 GIT_ENV = {
     "GIT_TERMINAL_PROMPT": "0",
@@ -119,6 +119,26 @@ class Repo:
             hint = " (a pre-push hook may be scanning every commit)" if args and args[0] == "push" else ""
             raise GitError(f"git {args[0] if args else ''} timed out after {timeout:.0f}s{hint}")
         return proc.returncode, proc.stdout, proc.stderr
+
+    def run_capped(self, *args: str, max_bytes: int = 64 * 1024, timeout: float = 60) -> str:
+        """First `max_bytes` of a command's stdout; stops git instead of buffering a huge diff."""
+        try:
+            proc = subprocess.Popen([GIT, *args], cwd=self.root, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, env=git_env())
+        except OSError as e:
+            raise GitError(str(e))
+        assert proc.stdout
+        try:
+            data = proc.stdout.read(max_bytes)
+        finally:
+            proc.stdout.close()
+            if proc.poll() is None:
+                proc.kill()
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                pass
+        return data.decode("utf-8", "replace")
 
     def ok(self, *args: str) -> bool:
         code, _, _ = self.run_bytes(*args)
@@ -280,8 +300,8 @@ class Repo:
         return stats
 
     def diff_text(self, max_chars: int = 12000) -> str:
-        out = self.run("diff", "HEAD", "--stat", "--patch", "--no-color", check=False) if self.head() else ""
-        untracked = self.run("ls-files", "--others", "--exclude-standard", check=False).strip()
+        out = self.run_capped("diff", "HEAD", "--stat", "--patch", "--no-color", max_bytes=max_chars + 1) if self.head() else ""
+        untracked = self.run_capped("ls-files", "--others", "--exclude-standard", max_bytes=max_chars).strip()
         if untracked:
             out += "\n# New files:\n" + "\n".join(f"+ {p}" for p in untracked.splitlines())
         if len(out) > max_chars:
@@ -289,8 +309,12 @@ class Repo:
         return out
 
     # --------------------------------------------------------------- objects
-    def read_blobs(self, specs: Sequence[str]) -> Dict[str, Optional[bytes]]:
-        """Reads many `<rev>:<path>` objects with a single cat-file process."""
+    def read_blobs(self, specs: Sequence[str], max_bytes: Optional[int] = None,
+                   oversized: Optional[set] = None) -> Dict[str, Optional[bytes]]:
+        """Reads many `<rev>:<path>` objects with a single cat-file process.
+
+        Objects over `max_bytes` are drained without being kept and their spec is added to `oversized`.
+        """
         result: Dict[str, Optional[bytes]] = {}
         if not specs:
             return result
@@ -314,6 +338,17 @@ class Repo:
                     result[spec] = None
                     continue
                 size = int(header.split()[2])
+                if max_bytes is not None and size > max_bytes:
+                    left = size + 1
+                    while left > 0:
+                        got = proc.stdout.read(min(left, 1 << 20))
+                        if not got:
+                            break
+                        left -= len(got)
+                    result[spec] = None
+                    if oversized is not None:
+                        oversized.add(spec)
+                    continue
                 data = proc.stdout.read(size)
                 proc.stdout.read(1)
                 result[spec] = data
@@ -321,6 +356,13 @@ class Repo:
             proc.stdin.close()
             proc.wait(timeout=30)
         return result
+
+    def worktree_size(self, path: str) -> int:
+        """Size of a working tree file without reading it (-1 if gone)."""
+        try:
+            return os.lstat(os.path.join(self.root, path)).st_size
+        except OSError:
+            return -1
 
     def worktree_entry(self, path: str) -> Optional[Tuple[str, bytes]]:
         """Returns (mode, content) of a working tree file, or None if gone."""
@@ -338,16 +380,24 @@ class Repo:
             return mode, f.read()
 
     # ------------------------------------------------------------- commits
-    def fast_import(self, stream: bytes) -> Dict[str, str]:
-        """Runs fast-import and returns its exported marks (":n" -> object id)."""
+    def fast_import(self, stream: Any) -> Dict[str, str]:
+        """Runs fast-import (stream = bytes or a binary file) and returns its exported marks (":n" -> object id)."""
         import tempfile
 
         fd, marks = tempfile.mkstemp(prefix="gitnolo-marks-")
         os.close(fd)
         try:
-            code, out, err = self.run_bytes(
-                "fast-import", "--quiet", "--done", "--force", f"--export-marks={marks}", input=stream, timeout=600
-            )
+            args = ("fast-import", "--quiet", "--done", "--force", f"--export-marks={marks}")
+            if isinstance(stream, (bytes, bytearray)):
+                code, out, err = self.run_bytes(*args, input=stream, timeout=600)
+            else:  # a file: git reads it directly, nothing is buffered here
+                stream.seek(0)
+                try:
+                    proc = subprocess.run([GIT, *args], cwd=self.root, stdin=stream, stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.PIPE, env=git_env(), timeout=600)
+                except subprocess.TimeoutExpired:
+                    raise GitError("git fast-import timed out after 600s")
+                code, out, err = proc.returncode, b"", proc.stderr
             if code != 0:
                 raise GitError(f"fast-import failed: {err.decode('utf-8', 'replace').strip()}")
             result: Dict[str, str] = {}

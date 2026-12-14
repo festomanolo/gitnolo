@@ -9,6 +9,8 @@ Sources, strongest first:
       turn end = `turn_end`; waiting = unresolved `pending_interaction`
   * Antigravity transcripts  ~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl
       turn end = final MODEL PLANNER_RESPONSE with content and no tool calls
+  * Devin sessions           ~/.local/share/devin/cli/sessions.db
+      turn end = assistant message with content and no tool calls
   * Process table (any CLI agent, incl. codex/gemini/aider): start, cwd, exit.
 
 Transcript files are only re-read when their size/mtime changes, and only the
@@ -28,7 +30,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from .gitcore import find_root
 
@@ -595,6 +597,60 @@ class KiroAdapter:
         )
 
 
+class DevinAdapter:
+    """Devin CLI keeps its sessions in SQLite: ~/.local/share/devin/cli/sessions.db."""
+
+    agent = "devin"
+
+    def __init__(self, home: Optional[str] = None):
+        self.db = os.path.join(home or os.path.expanduser("~"), ".local", "share", "devin", "cli", "sessions.db")
+
+    def scan(self, horizon: float) -> List[Session]:
+        if not os.path.isfile(self.db):
+            return []
+        import sqlite3
+
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True, timeout=0.5)
+        try:
+            rows = con.execute("SELECT id, working_directory, title, last_activity_at FROM sessions "
+                               "WHERE hidden = 0 AND last_activity_at >= ?", (int(time.time() - horizon),)).fetchall()
+            out = []
+            for sid, cwd, title, updated in rows:
+                nodes = con.execute("SELECT node_id, chat_message FROM message_nodes WHERE session_id = ? "
+                                    "ORDER BY row_id DESC LIMIT ?", (sid, MAX_MESSAGES)).fetchall()
+                s = self.parse(sid, cwd, title or "", float(updated), nodes[::-1])
+                if s:
+                    out.append(ClaudeCodeAdapter.refresh(s))
+            return out
+        finally:
+            con.close()
+
+    def parse(self, sid: str, cwd: str, title: str, updated: float, nodes: List[Tuple[int, str]]) -> Optional[Session]:
+        msgs = []
+        for node_id, raw in nodes:
+            try:
+                msgs.append((node_id, json.loads(raw)))
+            except ValueError:
+                continue
+        if not msgs:
+            return None
+        node_id, last = msgs[-1]
+        state, detail, turn_id, reason, final = WORKING, "thinking", "", "", ""
+        if last.get("role") == "assistant":
+            calls = last.get("tool_calls") or []
+            if calls:
+                detail = f"tool:{calls[-1].get('name', '')}"
+            elif str(last.get("content") or "").strip():
+                state, detail, reason = FINISHED, "", R_COMPLETED
+                turn_id = f"devin:{sid}:{node_id}"
+                final = str(last["content"]).strip()
+        texts = [(f"{sid}:{n}", str(m.get("content")).strip(), updated) for n, m in msgs
+                 if m.get("role") == "assistant" and str(m.get("content") or "").strip()]
+        return Session(key=f"devin:{sid}", agent="devin", session_id=sid, cwd=cwd, repo=repo_for(cwd), state=state,
+                       updated=updated, title=title[:80], turn_id=turn_id, final_message=final, detail=detail,
+                       source=self.db, stop_reason=reason, messages=texts)
+
+
 class AgyLog:
     """Recent error lines from Antigravity's glog-style logs (errors are not in transcripts)."""
 
@@ -755,6 +811,26 @@ class AntigravityAdapter:
         )
 
 
+def iter_procs(attrs: List[str]) -> Iterator[Dict[str, Any]]:
+    """`psutil.process_iter(attrs)` that survives per-process failures.
+
+    psutil's C extension can raise SystemError (not AccessDenied) when macOS denies
+    sysctl(KERN_PROCARGS2), and process_iter raises it from inside the generator,
+    where the caller's try cannot catch it. Fetch each process's info ourselves."""
+    import psutil
+    for proc in psutil.process_iter():
+        info: Dict[str, Any] = {"pid": proc.pid}
+        for attr in attrs:
+            if attr == "pid":
+                continue
+            try:
+                info[attr] = getattr(proc, attr)()
+            except Exception:
+                info[attr] = None
+        info["_proc"] = proc
+        yield info
+
+
 class ProcessScanner:
     """Finds CLI agent processes and their working directories."""
 
@@ -802,9 +878,9 @@ class ProcessScanner:
             return []
         found: Dict[int, Session] = {}
         parents: Dict[int, int] = {}
-        for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline", "create_time", "exe"]):
+        for info in iter_procs(["pid", "ppid", "name", "cmdline", "create_time", "exe"]):
             try:
-                info = proc.info
+                proc = info["_proc"]
                 agent = self._match(info.get("name") or "", info.get("cmdline") or [], info.get("exe") or "")
                 if not agent:
                     continue
@@ -838,20 +914,32 @@ class ProcessScanner:
         return list(found.values())
 
 
-def antigravity_ide_pid() -> Optional[int]:
-    """Main process of a running Antigravity IDE (an Electron GUI app, so ProcessScanner skips it)."""
+_ide_cache: List[Any] = [0.0, None]  # [checked at, pid]
+
+
+def antigravity_ide_pid(ttl: float = 5.0) -> Optional[int]:
+    """Main process of a running Antigravity IDE (an Electron GUI app, so ProcessScanner skips it).
+
+    Walking the whole process table costs ~10 ms, and the watcher polls several times a second,
+    so the answer is cached for `ttl` seconds."""
+    now = time.time()
+    if now - _ide_cache[0] < ttl:
+        return _ide_cache[1]
+    _ide_cache[0] = now
+    _ide_cache[1] = None
     try:
         import psutil
     except ImportError:
         return None
-    for proc in psutil.process_iter(["pid", "exe"]):
+    for info in iter_procs(["pid", "exe"]):
         try:
-            exe = proc.info.get("exe") or ""
+            exe = info.get("exe") or ""
             if "Antigravity" in exe and exe.endswith(".app/Contents/MacOS/Electron"):
-                return proc.info["pid"]
+                _ide_cache[1] = info["pid"]
+                break
         except Exception:
             continue
-    return None
+    return _ide_cache[1]
 
 
 # ---------------------------------------------------------------- tracker
@@ -865,7 +953,7 @@ class Tracker:
         home: Optional[str] = None,
         processes: bool = True,
     ):
-        self.adapters = [ClaudeCodeAdapter(home), KiroAdapter(home), AntigravityAdapter(home)]
+        self.adapters = [ClaudeCodeAdapter(home), KiroAdapter(home), AntigravityAdapter(home), DevinAdapter(home)]
         self.procs = ProcessScanner(monitored) if processes else None
         self.horizon = horizon_hours * 3600
         self.sessions: Dict[str, Session] = {}
@@ -890,7 +978,7 @@ class Tracker:
         for s in transcript_sessions:
             s.pid = None  # re-attached below from the live process table
         # attach pids to transcript sessions of the same agent+repo
-        family = {"claude": "claude", "kiro-cli": "kiro", "kiro": "kiro", "agy": "agy", "antigravity": "agy"}
+        family = {"claude": "claude", "kiro-cli": "kiro", "kiro": "kiro", "agy": "agy", "antigravity": "agy", "devin": "devin"}
         covered: set = set()
         for p in procs:
             fam = family.get(p.agent)

@@ -116,6 +116,10 @@ class Watcher:
         if not self.plain:
             threading.Thread(target=self._refresh_changes, daemon=True).start()
         threading.Thread(target=self._probe_network, daemon=True).start()
+        if self.config.supervise_attached and not self.dry_run:
+            from .attach import Attacher
+
+            threading.Thread(target=Attacher(self.config, self.note).run, args=(self._stop,), daemon=True).start()
         if self.live:
             self.live.observe(sessions)  # baseline: history from before the watcher started
             if not self.dry_run:  # a dry run snaps issues but never publishes or closes them
@@ -124,13 +128,14 @@ class Watcher:
             if self.plain:
                 while not self._stop.is_set():
                     self._tick()
-                    time.sleep(1.0)
+                    self._stop.wait(1.5 if self.quiet else 1.0)
             else:
-                with Live(self.render(), console=ui.console, refresh_per_second=8, transient=False, screen=False) as live:
+                # one render per tick; rich's auto-refresh on top of that re-laid-out the dashboard ~12x a second
+                with Live(self.render(), console=ui.console, auto_refresh=False, transient=False, screen=False) as live:
                     while not self._stop.is_set():
                         self._tick(live)
-                        live.update(self.render())
-                        time.sleep(0.25 if self.active_job or self.tracker.busy_any() else 0.8)
+                        live.update(self.render(), refresh=True)
+                        self._stop.wait(0.4 if self.active_job or self.tracker.busy_any() else 1.0)
         except KeyboardInterrupt:
             pass
         finally:

@@ -9,30 +9,35 @@ Destructive commands visible on screen (rm -rf /, force pushes, DROP TABLE,
 disk formatting, ...) are never auto-approved; you are alerted instead.
 
 Rapid response: questions that are not approvals (Claude Code's
-AskUserQuestion menu and similar pickers) are answered with the first option,
-which agents list as their recommendation, but only once you have been away
-from the keyboard for `away_seconds` and the question has waited
-`choice_delay` seconds. Any keystroke counts as being present and resets both.
+AskUserQuestion menu, agy / kiro-cli pickers) are answered with the first
+option, which agents list as their recommendation, once the question has
+waited `choice_delay` seconds and you have not typed for `away_seconds`.
+Any keystroke cancels the countdown.
 """
 
 from __future__ import annotations
 
 # Deferred until first use on Python 3.15+ (PEP 810); ignored by older interpreters.
 __lazy_modules__ = [
-    "fcntl", "pty", "re", "select", "signal", "struct", "termios", "tty",
+    "re", "select", "signal", "struct",
 ]
 
-import fcntl
 import os
-import pty
 import re
 import select
 import signal
 import struct
+import subprocess
 import sys
-import termios
 import time
-import tty
+
+try:  # POSIX only; on Windows agents run unsupervised (no auto-accept)
+    import fcntl
+    import pty
+    import termios
+    import tty
+except ImportError:  # pragma: no cover
+    fcntl = pty = termios = tty = None  # type: ignore[assignment]
 from typing import Callable, List, Optional, Tuple
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
@@ -42,15 +47,21 @@ YES_NO = [
     re.compile(r"\([yY]/[nN]\)\s*:?\s*$"),
     re.compile(r"\[[nN]/[yY]\]\s*:?\s*$"),
     re.compile(r"\(yes/no\)\s*:?\s*$", re.I),
+    re.compile(r"\[[yY]/[nN]/[tT]\]\s*:?\s*$"),  # kiro-cli: "Allow this action? ... [y/n/t]:"
 ]
 MENU = [
-    re.compile(r"do you want to (?:proceed|make this edit|create|run|allow)[^\n]*\?\s*\n.*?(?:❯|>)\s*1\.\s*yes", re.I | re.S),
-    re.compile(r"(?:❯|>)\s*1\.\s*(?:yes|allow|accept)", re.I),
+    re.compile(r"do you want to (?:proceed|make this edit|create|run|allow)[^\n]*\?\s*\n.*?(?:❯|>|❭)\s*1\.?\s*yes", re.I | re.S),
+    re.compile(r"(?:❯|>|›|●)\s*1\.\s*(?:yes|allow|accept|approve|trust|run|proceed)", re.I),
+    re.compile(r"❭\s*1\.?\s+(?:yes|allow|accept|approve|trust|run|proceed)", re.I),  # devin: "❭ 1 Yes, trust"
     re.compile(r"press enter to (?:continue|confirm)", re.I),
 ]
 # A selection menu (not a yes/no approval): a highlighted first option plus picker hints.
-CHOICE = re.compile(r"(?:❯|›)\s*1\.\s*\S")
-CHOICE_HINT = re.compile(r"enter to (?:select|confirm|submit)|esc to (?:cancel|go back)|↑/↓|to navigate|type something", re.I)
+CHOICE = re.compile(r"(?:(?:❯|›|>)\s*1\.|❭\s*1\.?)\s*\S")
+CHOICE_HINT = re.compile(r"enter to (?:select|confirm|submit)|enter confirm|esc to (?:cancel|go back)|↑/↓|navigate|type something|↑↓ select|↵ confirm", re.I)
+# Unnumbered picker with the cursor on an approval (agy: "> Yes, I trust this folder" ... "↑/↓ Navigate · enter Confirm").
+# The picker hint must follow the option, so agy's idle input box ("> Accept-edits mode: ...") never matches.
+PICK_YES = re.compile(r"^\s*(?:❯|>|›|❭)\s*(?:yes|allow|accept|approve|trust|run|proceed|continue)\b[^\n]*\n(?:[^\n]*\n){0,8}?[^\n]*"
+                      r"(?:↑/↓|↑↓|↵ confirm|navigate|enter (?:to )?(?:select|confirm))", re.I | re.M)
 DANGER = re.compile(
     r"rm\s+-[a-z]*r[a-z]*f?\s+(?:/|~|\$HOME|\*)(?:\s|$)|rm\s+-rf\s+\.\s*$|git\s+push\s+.*(?:--force|-f\b)|"
     r"git\s+reset\s+--hard\s+origin|git\s+clean\s+-[a-z]*f[a-z]*d|drop\s+(?:table|database)|truncate\s+table|"
@@ -72,19 +83,27 @@ def supervise_command(
     auto_accept: bool = True,
     notify: Optional[Callable[[str, str], None]] = None,
     rapid: bool = True,
-    away_seconds: float = 45.0,
-    choice_delay: float = 15.0,
+    away_seconds: float = 10.0,
+    choice_delay: float = 10.0,
     on_limit: Optional[Callable[[str], Optional[List[str]]]] = None,
 ) -> int:
     """on_limit(screen_tail) -> new argv when the agent hits a usage limit (after switching account), else None."""
     if not cmd_args:
         return 1
+    if pty is None:  # Windows: no pty, run the agent directly
+        env = dict(os.environ, GITNOLO_SUPERVISED="1")
+        try:
+            return subprocess.call(cmd_args, env=env)
+        except OSError as e:
+            sys.stderr.write(f"gitnolo: cannot run {cmd_args[0]}: {e}\n")
+            return 127
     stdin_fd = sys.stdin.fileno()
     is_tty = os.isatty(stdin_fd)
 
     def spawn(argv: List[str]) -> Tuple[int, int]:
         child, fd = pty.fork()
         if child == 0:
+            os.environ["GITNOLO_SUPERVISED"] = "1"
             try:
                 os.execvp(argv[0], argv)
             except Exception as e:
@@ -235,7 +254,7 @@ def classify(screen: str) -> Tuple[Optional[str], Optional[bytes]]:
     """(kind, bytes to send) for the prompt on screen. kind: approve | choice | danger | None."""
     tail = screen[-1500:]
     yes_no = any(p.search(tail.rstrip()) for p in YES_NO)
-    approval = yes_no or any(p.search(tail) for p in MENU)
+    approval = yes_no or any(p.search(tail) for p in MENU) or bool(PICK_YES.search(tail))
     choice = not approval and bool(CHOICE.search(tail) and CHOICE_HINT.search(tail))
     if not (approval or choice):
         return None, None

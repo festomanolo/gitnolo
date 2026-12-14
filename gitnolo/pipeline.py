@@ -19,11 +19,10 @@ from __future__ import annotations
 
 # Deferred until first use on Python 3.15+ (PEP 810); ignored by older interpreters.
 __lazy_modules__ = [
-    "fcntl", "re", "gitnolo", "gitnolo.ai", "gitnolo.config", "gitnolo.github", "gitnolo.gitcore",
+    "re", "gitnolo", "gitnolo.ai", "gitnolo.config", "gitnolo.github", "gitnolo.gitcore",
     "gitnolo.ollama_client", "gitnolo.state",
 ]
 
-import fcntl
 import os
 import random
 import re
@@ -98,7 +97,13 @@ class RepoLock:
     def __enter__(self) -> bool:
         self.fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o644)
         try:
-            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if os.name == "nt":
+                import msvcrt
+                os.lseek(self.fd, 0, 0)
+                msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return True
         except OSError:
             return False
@@ -106,7 +111,15 @@ class RepoLock:
     def __exit__(self, *exc: Any) -> None:
         if self.fd is not None:
             try:
-                fcntl.flock(self.fd, fcntl.LOCK_UN)
+                if os.name == "nt":
+                    import msvcrt
+                    os.lseek(self.fd, 0, 0)
+                    msvcrt.locking(self.fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
             finally:
                 os.close(self.fd)
 
@@ -523,7 +536,8 @@ class Pipeline:
         bullets: List[str] = []
         if llm and self.config.ai_pr_summary and llm.remaining() > 5:
             try:
-                diff = repo.run("diff", "--stat", "--patch", "--no-color", f"{res.base}..{res.tip}", check=False) if res.base else ""
+                diff = repo.run_capped("diff", "--stat", "--patch", "--no-color", f"{res.base}..{res.tip}",
+                                       max_bytes=16 * 1024) if res.base else ""
                 data = llm.pr_summary(diff, res.subjects, is_private, opts.final_message if is_private else "",
                                       timeout=min(30, llm.remaining()))
                 if data:

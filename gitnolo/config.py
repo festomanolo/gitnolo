@@ -38,6 +38,12 @@ DEFAULT_MONITORED_AGENTS = [
     "opencode",
     "amp",
     "goose",
+    "devin",
+    "copilot",
+    "qwen",
+    "crush",
+    "droid",
+    "auggie",
 ]
 
 
@@ -105,8 +111,10 @@ class AppConfig:
 
     # Rapid response (gitnolo supervise / Claude Code hook)
     rapid_response: bool = True
-    rapid_away_seconds: float = 45.0     # no keystrokes for this long = you are away
-    rapid_choice_delay: float = 15.0     # questions get option 1 after this long, only while away
+    rapid_away_seconds: float = 10.0     # no keystrokes for this long = you are away
+    rapid_choice_delay: float = 10.0     # questions get option 1 after this long; any keystroke cancels
+    agent_shims: bool = True             # agent CLIs typed in a terminal run under gitnolo supervise
+    supervise_attached: bool = True      # while gitnolo runs, answer agents already running in Terminal.app tabs
     rapid_hook_scope: str = "all"        # all | edits: what the Claude Code hook may approve
 
     # Safety nets
@@ -141,6 +149,8 @@ class AppConfig:
                         setattr(config, key, val)
             except Exception:
                 pass
+        # saved configs predate newer agents; keep detecting those too
+        config.monitored_agents = list(dict.fromkeys(list(config.monitored_agents) + DEFAULT_MONITORED_AGENTS))
         return config
 
     def save(self) -> None:

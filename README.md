@@ -23,8 +23,16 @@ Community edition: works on **public GitHub and GitLab repositories** only.
 ## Install
 
 ```bash
-pip install gitnolo && gitnolo
+pipx install gitnolo && gitnolo     # Linux, macOS, Windows (recommended)
+pip install gitnolo && gitnolo      # inside a virtualenv
+python -m gitnolo                   # if the `gitnolo` command is not on PATH
 ```
+
+Debian, Ubuntu, Fedora and other recent distros block a bare `pip install` outside a
+virtualenv (PEP 668, "externally-managed-environment"). Use `pipx` (`sudo apt install pipx`
+or `sudo dnf install pipx`, then `pipx ensurepath`) or a venv. On Windows use
+`py -m pip install gitnolo` or `pipx install gitnolo`. Agent auto-accept (`supervise`)
+needs a POSIX terminal; on Windows agents run unsupervised and everything else works.
 
 Or with the installer script:
 

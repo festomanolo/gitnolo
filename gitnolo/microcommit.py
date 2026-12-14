@@ -189,7 +189,8 @@ def collect(
         wanted = set(paths)
         changes = [c for c in changes if c.path in wanted]
     skipped: List[Tuple[str, str]] = []
-    old_blobs = repo.read_blobs([f"{base}:{c.path}" for c in changes]) if base else {}
+    big_old: set = set()
+    old_blobs = repo.read_blobs([f"{base}:{c.path}" for c in changes], MAX_FILE_BYTES, big_old) if base else {}
     old_modes: Dict[str, str] = {c.path: c.old_mode for c in changes if c.old_mode}
     missing_modes = [c.path for c in changes if c.path not in old_modes and old_blobs.get(f"{base}:{c.path}") is not None]
     if base and missing_modes:
@@ -203,6 +204,10 @@ def collect(
     for c in changes:
         if is_sensitive(c.path) and c.kind != "delete":
             skipped.append((c.path, "looks like a secret; commit it manually if intended"))
+            continue
+        # never read a file into memory just to find out it is too big to commit
+        if f"{base}:{c.path}" in big_old or repo.worktree_size(c.path) > MAX_FILE_BYTES:
+            skipped.append((c.path, f"larger than {MAX_FILE_BYTES // (1024 * 1024)} MB"))
             continue
         old = old_blobs.get(f"{base}:{c.path}") if base else None
         entry = repo.worktree_entry(c.path)
@@ -442,10 +447,15 @@ def execute(
     progress: Dict[int, List[int]] = {fi: [0] * max(1, len(f.ops)) for fi, f in enumerate(p.files)}
     last_written: Dict[int, Tuple[Optional[str], Optional[bytes]]] = {}
 
-    chunks: List[bytes] = [b"feature done\n", f"reset {ref}\n".encode()]
+    import tempfile
+
+    spool = tempfile.TemporaryFile(prefix="gitnolo-fi-")  # on disk: a split file is written once per commit
+    out = spool.write
+    out(b"feature done\n")
+    out(f"reset {ref}\n".encode())
     if p.base:
-        chunks.append(f"from {p.base}\n".encode())
-    chunks.append(b"\n")
+        out(f"from {p.base}\n".encode())
+    out(b"\n")
     total = len(p.commits)
     for n, c in enumerate(p.commits, 1):
         touched: List[int] = []
@@ -460,10 +470,10 @@ def execute(
         if body:
             msg += "\n" + body.strip() + "\n"
         msg += "\n" + CO_AUTHOR + "\n"
-        chunks.append(f"commit {ref}\nmark :{n}\n".encode())
-        chunks.append(b"author " + ident + b"\n")
-        chunks.append(b"committer " + ident + b"\n")
-        chunks.append(fi_data(msg.encode("utf-8")))
+        out(f"commit {ref}\nmark :{n}\n".encode())
+        out(b"author " + ident + b"\n")
+        out(b"committer " + ident + b"\n")
+        out(fi_data(msg.encode("utf-8")))
         for fi in touched:
             f = p.files[fi]
             done = all(
@@ -477,18 +487,21 @@ def execute(
                 content = f.content_at(progress[fi])
                 mode = f.old_mode or f.new_mode
             if content is None or (done and f.change.kind == "delete"):
-                chunks.append(b"D " + fi_path(f.path) + b"\n")
+                out(b"D " + fi_path(f.path) + b"\n")
                 last_written[fi] = (None, None)
             else:
                 mode = mode or "100644"
-                chunks.append(f"M {mode} inline ".encode() + fi_path(f.path) + b"\n")
-                chunks.append(fi_data(content))
+                out(f"M {mode} inline ".encode() + fi_path(f.path) + b"\n")
+                out(fi_data(content))
                 last_written[fi] = (mode, content)
-        chunks.append(b"\n")
+        out(b"\n")
         if on_progress:
             on_progress(n, total)
-    chunks.append(b"done\n")
-    marks = repo.fast_import(b"".join(chunks))
+    out(b"done\n")
+    try:
+        marks = repo.fast_import(spool)
+    finally:
+        spool.close()
     tip = marks.get(f":{total}")
     if not tip:
         raise GitError("fast-import did not produce a commit")

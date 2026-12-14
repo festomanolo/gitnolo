@@ -34,7 +34,10 @@ def read_key() -> str:
     old = termios.tcgetattr(fd)
     try:
         tty.setraw(fd)
-        ch = os.read(fd, 1).decode(errors="ignore")
+        raw = os.read(fd, 1)
+        if not raw:  # terminal closed: every later read returns b"" at once, so menus would spin at 100% CPU
+            raise KeyboardInterrupt
+        ch = raw.decode(errors="ignore")
         if ch == "\x1b":
             while select.select([fd], [], [], 0.03)[0]:
                 ch += os.read(fd, 1).decode(errors="ignore")
