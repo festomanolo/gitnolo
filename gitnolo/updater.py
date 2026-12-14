@@ -17,3 +17,12 @@ from . import __version__, edition
 from .config import CONFIG_DIR
 
 URL = "https://pypi.org/pypi/gitnolo/json"
+CACHE = os.path.join(CONFIG_DIR, "update.json")
+INTERVAL = 24 * 3600
+
+
+def _parse(v: str) -> Tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", v.split("+")[0].split("rc")[0])[:3])
+
+
+def newer(latest: str, current: str) -> bool:
