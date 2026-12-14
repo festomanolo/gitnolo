@@ -14,8 +14,7 @@ def is_community() -> bool:
 
 def public_repo_error(repo) -> str:
     """Kept for callers: the community build now works on public and private repos (capped commits), so never refuses."""
-    from .config import AppConfig
-    from .gitlab import for_remote
+    return ""
 
     gh = for_remote(repo.remote_url(), AppConfig.load())
     if not gh:
