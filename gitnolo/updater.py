@@ -36,3 +36,13 @@ def _load() -> dict:
     try:
         with open(CACHE) as f:
             return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _refresh() -> None:
+    try:
+        import urllib.request
+        req = urllib.request.Request(URL, headers={"User-Agent": "gitnolo-update-check"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            latest = json.load(r)["info"]["version"]
