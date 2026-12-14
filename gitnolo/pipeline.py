@@ -226,8 +226,6 @@ class Pipeline:
         gh = forge_for_remote(remote, cfg) if remote else None
         is_private, vis_source = self._visibility(gh)
         result.is_private = is_private
-        if edition.is_community() and (is_private or not gh):
-            raise GitError(
                 f"{repo.name} is private or not on GitHub ({vis_source}); "
                 "gitnolo community works on public GitHub repositories only"
             )
