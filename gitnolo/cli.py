@@ -979,7 +979,7 @@ def home(config: AppConfig) -> int:
         repo = None
     lines = _home_lines(config, rows, repo, State())
     if edition.is_community():
-        lines += ui.kv_lines([("edition", "community · public repos only", "muted")])
+        lines += ui.kv_lines([("edition", f"community · max {edition.COMMUNITY_MAX_COMMITS} commits per change", "muted")])
     ui.header(__version__, "Autonomous git for coding agents", lines)
     if rows:
         ui.console.print(agents_table(tr))
