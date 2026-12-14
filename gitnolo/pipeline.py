@@ -226,9 +226,6 @@ class Pipeline:
         gh = forge_for_remote(remote, cfg) if remote else None
         is_private, vis_source = self._visibility(gh)
         result.is_private = is_private
-                f"{repo.name} is private or not on GitHub ({vis_source}); "
-                "gitnolo community works on public GitHub repositories only"
-            )
         want_push = cfg.auto_push if opts.push is None else opts.push
         want_pr = (cfg.auto_pr if opts.pr is None else opts.pr) and want_push
         want_merge = (cfg.auto_merge if opts.merge is None else opts.merge) and not opts.partial
