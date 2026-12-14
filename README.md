@@ -5,7 +5,7 @@ other CLI agents across every repository on your machine. The moment an agent fi
 task, it splits the work into up to 15 focused commits, pushes a branch, opens a pull
 request, merges it, and files issues for problems the agent reported but did not fix.
 
-Community edition: works on **public GitHub and GitLab repositories** only.
+Community edition: works on **public and private GitHub and GitLab repositories**, capped at **15 commits per change**.
 
 ```
              ▄██              ✻ Welcome to gitnolo
