@@ -465,10 +465,7 @@ def execute(
                 progress[a.file][a.op] = max(progress[a.file][a.op], a.piece)
             if a.file not in touched:
                 touched.append(a.file)
-        msg = c.subject + "\n"
-        if body:
-            msg += "\n" + body.strip() + "\n"
-        msg += "\n" + CO_AUTHOR + "\n"
+        msg = messages.sign(c.subject + ("\n\n" + body.strip() if body else ""))
         out(f"commit {ref}\nmark :{n}\n".encode())
         out(b"author " + ident + b"\n")
         out(b"committer " + ident + b"\n")
