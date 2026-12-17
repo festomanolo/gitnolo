@@ -377,7 +377,7 @@ def _commit(repo: Repo) -> None:
         if not repo.run("diff", "--cached", "--name-only", check=False).strip():
             return
     msg = ask("message", _suggest_message(repo))
-    msg and _do(repo, "commit", "-m", msg, done="committed")
+    msg and _do(repo, "commit", "-m", sign(msg), done="committed")
 
 
 def _branches(repo: Repo, remote: bool = False) -> List[str]:
