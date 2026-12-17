@@ -32,6 +32,7 @@ from .config import AppConfig
 from .github import GitHub, GitHubError
 from .gitlab import for_remote as forge_for_remote
 from .gitcore import GitError, Repo
+from .messages import AGENT
 from .state import State
 
 Note = Callable[[str, str], None]
