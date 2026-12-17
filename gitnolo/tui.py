@@ -525,7 +525,7 @@ def rebase(repo: Repo, base: Optional[str] = None) -> int:
     lines = []
     for act, sha, subj in todo:
         if act == "reword":
-            lines += [f"pick {sha}", f"exec git commit --amend --allow-empty -m {shlex.quote(subj)}"]
+            lines += [f"pick {sha}", f"exec git commit --amend --allow-empty -m {shlex.quote(subj)} -m {shlex.quote(CO_AUTHOR)}"]
         else:
             lines.append(f"{act} {sha} {subj}")
     with tempfile.NamedTemporaryFile("w", suffix=".todo", delete=False) as f:
