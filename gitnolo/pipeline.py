@@ -327,7 +327,7 @@ class Pipeline:
         emit("step", f"Writing {len(plan.commits)} commits")
         body = None
         if opts.agent:
-            body = f"Agent: {opts.agent}" + (f"\nTask: {opts.session_title}" if opts.session_title and is_private else "")
+            body = f"Agent: {messages.AGENT}" + (f"\nTask: {opts.session_title}" if opts.session_title and is_private else "")
         res = mc.execute(plan, body=body)
         result.commits = res.count
         result.subjects = res.subjects
