@@ -544,7 +544,7 @@ class Pipeline:
         stats = plan.stats()
         lines: List[str] = ["## Summary", "", summary or (
             f"{len(res.subjects)} focused commits across {len(plan.files)} files"
-            + (f" from {opts.agent}" if opts.agent else "") + "."
+            + (f" from {messages.AGENT}" if opts.agent else "") + "."
         ), ""]
         if bullets:
             lines += ["## Changes", ""] + [f"- {b}" for b in bullets] + [""]
