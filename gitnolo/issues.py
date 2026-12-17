@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .messages import AGENT
+
 STRONG_RE = re.compile(
     r"\b(untested|not (?:been )?tested|couldn'?t|could not|unable to|can'?t (?:get around|fix|reproduce|resolve)|"
     r"not (?:yet )?implemented|unimplemented|todo|fixme|known (?:issue|limitation|problem|bug)s?|"
