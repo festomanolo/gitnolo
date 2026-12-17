@@ -22,6 +22,7 @@ from collections import OrderedDict
 from typing import Callable, List, Optional, Tuple
 
 from .gitcore import GitError, Repo
+from .messages import sign
 
 Note = Callable[[str, str], None]
 
