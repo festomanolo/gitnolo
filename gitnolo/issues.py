@@ -191,7 +191,7 @@ def extract(
             labels.append("enhancement")
         context = _context(message, line)
         body = (
-            f"Reported by **{agent or 'coding agent'}** after finishing a task"
+            f"Reported by **{AGENT}** after finishing a task"
             + (f" (\"{session_title}\")" if session_title else "")
             + (f" in `{repo_name}`" if repo_name else "")
             + ".\n\n"
