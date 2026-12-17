@@ -183,7 +183,7 @@ class LiveIssues:
                 elif e["status"] == "closing":
                     if not gh:
                         continue
-                    comment = (f"Resolved by **{e.get('resolver') or 'the agent'}**:\n\n> {e.get('resolved_by', '')}\n\n"
+                    comment = (f"Resolved by **{AGENT}**:\n\n> {e.get('resolved_by', '')}\n\n"
                                "_Closed automatically by gitnolo._")
                     try:
                         gh.close_issue(int(e["number"]), comment)
