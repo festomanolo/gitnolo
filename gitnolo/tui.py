@@ -16,6 +16,7 @@ from rich.text import Text
 
 from . import ui
 from .gitcore import GitError, Repo
+from .messages import CO_AUTHOR, sign
 
 KEYS = {"\x1b[A": "up", "\x1b[B": "down", "\x1b[C": "right", "\x1b[D": "left", "\x1bOA": "up", "\x1bOB": "down",
         "\x1b[H": "home", "\x1b[F": "end", "\x1b[5~": "pgup", "\x1b[6~": "pgdn", "\r": "enter", "\n": "enter",
