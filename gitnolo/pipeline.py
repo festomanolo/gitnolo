@@ -33,7 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import issues as issue_mod
 from . import microcommit as mc
-from . import edition
+from . import edition, messages
 from . import guard as guard_mod
 from .ai import make_client
 from .config import AppConfig
