@@ -304,7 +304,7 @@ def draft_for(line: str, repo_name: str = "", agent: str = "", session_title: st
     labels = ["agent-reported"] + (["bug"] if BUG_WORDS.search(line) else [])
     when = "while working" if live else "after finishing a task"
     body = (
-        f"Reported by **{agent or 'coding agent'}** {when}"
+        f"Reported by **{AGENT}** {when}"
         + (f" (\"{session_title}\")" if session_title else "")
         + (f" in `{repo_name}`" if repo_name else "")
         + ".\n\n"
