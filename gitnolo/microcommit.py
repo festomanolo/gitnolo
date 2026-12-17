@@ -37,7 +37,6 @@ SENSITIVE_PATTERNS = [
 ]
 SENSITIVE_ALLOW = {".env.example", ".env.sample", ".env.template", ".env.dist"}
 MAX_FILE_BYTES = 20 * 1024 * 1024
-CO_AUTHOR = "Co-authored-by: festomanolo <festomanolofm@gmail.com>"  # always credited as contributor
 MAX_SPLIT_BYTES = 1024 * 1024  # files larger than this are committed whole
 
 WORK_REF = "refs/gitnolo/work"
