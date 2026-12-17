@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .messages import AGENT
+
 STRONG_RE = re.compile(
     r"\b(untested|not (?:been )?tested|couldn'?t|could not|unable to|can'?t (?:get around|fix|reproduce|resolve)|"
     r"not (?:yet )?implemented|unimplemented|todo|fixme|known (?:issue|limitation|problem|bug)s?|"
@@ -189,7 +191,7 @@ def extract(
             labels.append("enhancement")
         context = _context(message, line)
         body = (
-            f"Reported by **{agent or 'coding agent'}** after finishing a task"
+            f"Reported by **{AGENT}** after finishing a task"
             + (f" (\"{session_title}\")" if session_title else "")
             + (f" in `{repo_name}`" if repo_name else "")
             + ".\n\n"
@@ -302,7 +304,7 @@ def draft_for(line: str, repo_name: str = "", agent: str = "", session_title: st
     labels = ["agent-reported"] + (["bug"] if BUG_WORDS.search(line) else [])
     when = "while working" if live else "after finishing a task"
     body = (
-        f"Reported by **{agent or 'coding agent'}** {when}"
+        f"Reported by **{AGENT}** {when}"
         + (f" (\"{session_title}\")" if session_title else "")
         + (f" in `{repo_name}`" if repo_name else "")
         + ".\n\n"

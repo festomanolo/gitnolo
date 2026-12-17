@@ -22,6 +22,7 @@ from collections import OrderedDict
 from typing import Callable, List, Optional, Tuple
 
 from .gitcore import GitError, Repo
+from .messages import sign
 
 Note = Callable[[str, str], None]
 
@@ -171,7 +172,7 @@ def backfill(path: str, per_commit: int = 3, note: Optional[Note] = None, dry_ru
         when = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(chunk[-1][0]))
         try:
             repo.run("add", "--", *paths)
-            repo.run("commit", "-q", "--no-verify", "-m", _subject(paths),
+            repo.run("commit", "-q", "--no-verify", "-m", sign(_subject(paths)),
                      env={"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when})
         except GitError as e:
             note("warn", f"backfill stopped: {e}")

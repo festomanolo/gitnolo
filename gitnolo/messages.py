@@ -19,6 +19,17 @@ from typing import Iterable, List, Optional, Sequence
 
 MAX_SUBJECT = 72
 
+# Every commit gitnolo writes, in both editions, carries this identity and no other.
+AGENT = "gitnolo"
+CO_AUTHOR = "Co-authored-by: festomanolo <festomanolofm@gmail.com>"
+FOREIGN_CREDIT_RE = re.compile(r"^[ \t]*(?:co-authored-by:|(?:\U0001F916[ \t]*)?generated (?:with|by) \[).*(?:\n|$)", re.I | re.M)
+
+
+def sign(message: str) -> str:
+    """The commit message with any other co-author credit dropped and CO_AUTHOR as its only one."""
+    return FOREIGN_CREDIT_RE.sub("", message).strip() + "\n\n" + CO_AUTHOR + "\n"
+
+
 SYMBOL_PATTERNS = [
     re.compile(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)"),
     re.compile(r"^\s*class\s+([A-Za-z_]\w*)"),
