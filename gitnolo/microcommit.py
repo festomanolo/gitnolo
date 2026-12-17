@@ -37,7 +37,6 @@ SENSITIVE_PATTERNS = [
 ]
 SENSITIVE_ALLOW = {".env.example", ".env.sample", ".env.template", ".env.dist"}
 MAX_FILE_BYTES = 20 * 1024 * 1024
-CO_AUTHOR = "Co-authored-by: festomanolo <festomanolofm@gmail.com>"  # always credited as contributor
 MAX_SPLIT_BYTES = 1024 * 1024  # files larger than this are committed whole
 
 WORK_REF = "refs/gitnolo/work"
@@ -466,10 +465,7 @@ def execute(
                 progress[a.file][a.op] = max(progress[a.file][a.op], a.piece)
             if a.file not in touched:
                 touched.append(a.file)
-        msg = c.subject + "\n"
-        if body:
-            msg += "\n" + body.strip() + "\n"
-        msg += "\n" + CO_AUTHOR + "\n"
+        msg = messages.sign(c.subject + ("\n\n" + body.strip() if body else ""))
         out(f"commit {ref}\nmark :{n}\n".encode())
         out(b"author " + ident + b"\n")
         out(b"committer " + ident + b"\n")

@@ -16,6 +16,7 @@ from rich.text import Text
 
 from . import ui
 from .gitcore import GitError, Repo
+from .messages import CO_AUTHOR, sign
 
 KEYS = {"\x1b[A": "up", "\x1b[B": "down", "\x1b[C": "right", "\x1b[D": "left", "\x1bOA": "up", "\x1bOB": "down",
         "\x1b[H": "home", "\x1b[F": "end", "\x1b[5~": "pgup", "\x1b[6~": "pgdn", "\r": "enter", "\n": "enter",
@@ -376,7 +377,7 @@ def _commit(repo: Repo) -> None:
         if not repo.run("diff", "--cached", "--name-only", check=False).strip():
             return
     msg = ask("message", _suggest_message(repo))
-    msg and _do(repo, "commit", "-m", msg, done="committed")
+    msg and _do(repo, "commit", "-m", sign(msg), done="committed")
 
 
 def _branches(repo: Repo, remote: bool = False) -> List[str]:
@@ -524,7 +525,7 @@ def rebase(repo: Repo, base: Optional[str] = None) -> int:
     lines = []
     for act, sha, subj in todo:
         if act == "reword":
-            lines += [f"pick {sha}", f"exec git commit --amend --allow-empty -m {shlex.quote(subj)}"]
+            lines += [f"pick {sha}", f"exec git commit --amend --allow-empty -m {shlex.quote(subj)} -m {shlex.quote(CO_AUTHOR)}"]
         else:
             lines.append(f"{act} {sha} {subj}")
     with tempfile.NamedTemporaryFile("w", suffix=".todo", delete=False) as f:
