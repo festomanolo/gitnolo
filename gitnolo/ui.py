@@ -244,11 +244,15 @@ def notify(title: str, message: str, urgent: Optional[bool] = None) -> None:
     import subprocess
     import sys
 
+    from . import notifier
+
     if sys.platform != "darwin":
         return
     if urgent is None:
         urgent = bool(re.search(r"approv|question|waiting|limit|stopped|stuck|destructive|switched|away", message, re.I))
     sound = _sounds["alert" if urgent else "normal"]
+    if notifier.send(title, message, sound):
+        return
     script = f'display notification {_osa(message)} with title {_osa(title)}' + (f" sound name {_osa(sound)}" if sound else "")
     try:
         subprocess.Popen(["osascript", "-e", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

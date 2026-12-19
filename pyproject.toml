@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gitnolo"
-version = "0.6.4"
+version = "0.6.5"
 description = "Autonomous git for coding agents on public and private repositories (15 commits per change)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -30,6 +30,9 @@ dev = ["pytest>=7"]
 
 [tool.setuptools]
 packages = ["gitnolo"]
+
+[tool.setuptools.package-data]
+gitnolo = ["assets/*.icns"]
 
 [project.scripts]
 gitnolo = "gitnolo.cli:main"
